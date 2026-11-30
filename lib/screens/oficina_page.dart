@@ -1,3 +1,4 @@
+import '../modulo_documentos.dart';
 // ============================================================================
 // OFICINA PRIME: AÇÕES DE BANCADA, EDIÇÃO DE PEÇAS, TRAVA DE ORÇAMENTO E DESPACHO
 // lib/screens/oficina_page.dart (VERSÃO OFICIAL COM AÇÕES)
@@ -196,26 +197,76 @@ class _TelaOficinaState extends State<TelaOficina> {
                         ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(backgroundColor: Colors.amber, content: Text('⚠️ Preencha as peças / laudo!')));
                         return;
                       }
-                      setD(() => enviando = true);
+                                                                  setD(() => enviando = true);
                       try {
                         final idNum = int.tryParse(os.id.toString()) ?? os.id;
-                        final dados = {
-                          'status': 'Aguardando Escritório',
-                          'observacao_tecnico': txt,
+                        await supabase.from('ordens_servico').update({
+                          'status': 'Concluída',
+                          'observacao_tecnico': "[REPARO DE BANCADA]: $txt",
                           'visualizado_pelo_tecnico': false,
-                        };
+                        }).eq('id', idNum);
+
+                        // Puxa orcamento aprovado para o Faturamento
                         try {
-                          await Supabase.instance.client.from('ordens_servico').update(dados).eq('id', idNum!);
-                        } catch (_) {
-                          await Supabase.instance.client.from('ordens_servico').update(dados).eq('numero_os', os.numeroOS);
-                        }
+                          double valorFinal = 0.0;
+                          String descFinal = "[${os.numeroOS}] [OFICINA/BANCADA]: $txt";
+
+                          try {
+                            final orcs = await ServicoOrcamentosSalvos.carregar();
+                            for (final o in orcs) {
+                              final nOrig = (o['numero_os_origem'] ?? '').toString().trim().toLowerCase();
+                              final cOrig = (o['cliente_nome'] ?? '').toString().trim().toLowerCase();
+                              if ((nOrig.isNotEmpty && (nOrig == os.numeroOS.trim().toLowerCase() || os.numeroOS.toLowerCase().contains(nOrig))) ||
+                                  (cOrig.isNotEmpty && cOrig == os.cliente.trim().toLowerCase())) {
+                                if (o['valor_total'] is num && (o['valor_total'] as num) > 0) {
+                                  valorFinal = (o['valor_total'] as num).toDouble();
+                                }
+                                final itensOrc = (o['descricao_itens'] ?? '').toString().trim();
+                                if (itensOrc.isNotEmpty) {
+                                  descFinal = "[${os.numeroOS}] $itensOrc\n[Oficina: $txt]";
+                                }
+                                break;
+                              }
+                            }
+                          } catch (_) {}
+
+                          final checar = await supabase.from('servicos').select('id, valor_unitario, descricao').ilike('descricao', '%[${os.numeroOS}]%').maybeSingle();
+                          if (checar != null && checar['id'] != null) {
+                            final valExist = (checar['valor_unitario'] as num?)?.toDouble() ?? 0.0;
+                            if (valExist > 0 && valorFinal == 0.0) {
+                              valorFinal = valExist;
+                              descFinal = checar['descricao'] ?? descFinal;
+                            }
+                            await supabase.from('servicos').update({
+                              'descricao': descFinal,
+                              'valor_unitario': valorFinal,
+                              'status': 'Pendente',
+                            }).eq('id', checar['id']);
+                          } else {
+                            await supabase.from('servicos').insert({
+                              'cliente': os.cliente,
+                              'telefone': os.telefone,
+                              'endereco': os.endereco,
+                              'descricao': descFinal,
+                              'quantidade': 1,
+                              'valor_unitario': valorFinal,
+                              'status': 'Pendente',
+                              'tecnico': os.tecnicoDesignado,
+                              'data': DateFormat('dd/MM/yyyy').format(DateTime.now()),
+                            });
+                          }
+                        } catch (_) {}
 
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(backgroundColor: Colors.green, content: Text('🚀 O.S. #${os.numeroOS} enviada ao escritório para orçamento!')),
+                            SnackBar(backgroundColor: Colors.green, content: Text('🚀 O.S. #${os.numeroOS} enviada ao Faturamento com orçamento integrado!')),
                           );
                         }
+                      } catch (e) {
+
+                      } catch (e) {
+
                       } catch (e) {
                         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: Colors.redAccent, content: Text('Erro: $e')));
                       } finally {
