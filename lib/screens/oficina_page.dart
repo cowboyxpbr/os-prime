@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import '../modulo_documentos.dart';
 // ============================================================================
 // OFICINA PRIME: AÇÕES DE BANCADA, EDIÇÃO DE PEÇAS, TRAVA DE ORÇAMENTO E DESPACHO
@@ -204,7 +205,7 @@ class _TelaOficinaState extends State<TelaOficina> {
                           'status': 'Concluída',
                           'observacao_tecnico': "[REPARO DE BANCADA]: $txt",
                           'visualizado_pelo_tecnico': false,
-                        }).eq('id', idNum);
+                        }).eq('id', idNum!);
 
                         // Puxa orcamento aprovado para o Faturamento
                         try {
