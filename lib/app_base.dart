@@ -1110,14 +1110,28 @@ class PdfEngine {
   static const PdfColor _corFundoCinza = PdfColor.fromInt(0xFFF7FAFC);
   static const PdfColor _corBorda = PdfColor.fromInt(0xFFCBD5E1);
 
+  static Map<String, dynamic>? dadosEmpresaAtual;
+  static pw.MemoryImage? logoEmpresaBytes;
+
+  static String _limparTextoPdf(String texto) {
+    return texto
+        .replaceAll('•', '|')
+        .replaceAll('–', '-')
+        .replaceAll('—', '-')
+        .replaceAll(RegExp(r'(OS-\d+)(Data de Emiss)', caseSensitive: false), r'$1  |  $2')
+        .trim();
+  }
+
+  static String get _nomeEmpresaDinamico {
+    final n = (dadosEmpresaAtual?['nome'] ?? '').toString().trim();
+    return n.isNotEmpty ? _limparTextoPdf(n) : 'O.S. PRIME';
+  }
+
   static String _gerarCodigoAutenticidade(String prefixo) {
     final ano = DateTime.now().year;
     final hash = DateTime.now().millisecondsSinceEpoch.toRadixString(16).toUpperCase();
     return '$prefixo-$ano-$hash';
   }
-
-    static Map<String, dynamic>? dadosEmpresaAtual;
-  static pw.MemoryImage? logoEmpresaBytes;
 
   static Future<void> carregarDadosEmpresaParaPdf() async {
     try {
@@ -1139,19 +1153,18 @@ class PdfEngine {
   }
 
   static pw.Widget _construirCabecalhoEmpresa() {
-    final nome = (dadosEmpresaAtual?['nome']?.toString().trim().isNotEmpty == true)
-        ? dadosEmpresaAtual!['nome'].toString().trim()
-        : 'O.S. PRIME';
-    final ramo = (dadosEmpresaAtual?['ramo_atividade']?.toString().trim().isNotEmpty == true)
+    final nome = _nomeEmpresaDinamico;
+    final ramoBruto = (dadosEmpresaAtual?['ramo_atividade']?.toString().trim().isNotEmpty == true)
         ? dadosEmpresaAtual!['ramo_atividade'].toString().trim()
-        : 'Comandos Elétricos • Climatização • Manutenção Especializada';
-    final cnpj = dadosEmpresaAtual?['cnpj_cpf']?.toString().trim() ?? '';
-    final endereco = dadosEmpresaAtual?['endereco']?.toString().trim() ?? '';
-    final fone = dadosEmpresaAtual?['telefone']?.toString().trim() ?? '';
-    final whats = dadosEmpresaAtual?['whatsapp']?.toString().trim() ?? '';
+        : 'Comandos Eletricos  |  Climatizacao  |  Manutencao Especializada';
+    final ramo = _limparTextoPdf(ramoBruto);
+    final cnpj = _limparTextoPdf(dadosEmpresaAtual?['cnpj_cpf']?.toString().trim() ?? '');
+    final endereco = _limparTextoPdf(dadosEmpresaAtual?['endereco']?.toString().trim() ?? '');
+    final fone = _limparTextoPdf(dadosEmpresaAtual?['telefone']?.toString().trim() ?? '');
+    final whats = _limparTextoPdf(dadosEmpresaAtual?['whatsapp']?.toString().trim() ?? '');
 
-    final linha1 = [if (cnpj.isNotEmpty) 'Doc: $cnpj', if (endereco.isNotEmpty) endereco].join(' | ');
-    final linha2 = [if (fone.isNotEmpty) 'Fone: $fone', if (whats.isNotEmpty) 'WhatsApp: $whats'].join(' | ');
+    final linha1 = [if (cnpj.isNotEmpty) 'Doc: $cnpj', if (endereco.isNotEmpty) endereco].join('  |  ');
+    final linha2 = [if (fone.isNotEmpty) 'Fone: $fone', if (whats.isNotEmpty) 'WhatsApp: $whats'].join('  |  ');
 
     return pw.Container(
       padding: const pw.EdgeInsets.only(bottom: 8),
@@ -1162,7 +1175,12 @@ class PdfEngine {
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
           if (logoEmpresaBytes != null)
-            pw.Container(width: 58, height: 48, child: pw.Image(logoEmpresaBytes!, fit: pw.BoxFit.contain))
+            pw.Container(
+              width: 64,
+              height: 50,
+              alignment: pw.Alignment.center,
+              child: pw.Image(logoEmpresaBytes!, width: 64, height: 50, fit: pw.BoxFit.contain),
+            )
           else
             pw.Container(
               width: 58,
@@ -1195,7 +1213,7 @@ class PdfEngine {
     required String cargoCliente,
   }) {
     return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const pw.EdgeInsets.only(left: 10, right: 10, top: 18, bottom: 6),
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
@@ -1205,12 +1223,12 @@ class PdfEngine {
                 pw.Container(height: 1, width: 180, color: PdfColors.black),
                 pw.SizedBox(height: 4),
                 pw.Text(
-                  nomeEmpresaResponsavel.toUpperCase(),
+                  _limparTextoPdf(nomeEmpresaResponsavel).toUpperCase(),
                   style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9.5),
                   textAlign: pw.TextAlign.center,
                 ),
                 pw.Text(
-                  cargoEmpresa,
+                  _limparTextoPdf(cargoEmpresa),
                   style: const pw.TextStyle(fontSize: 8, color: _corTextoCinza),
                   textAlign: pw.TextAlign.center,
                 ),
@@ -1224,13 +1242,13 @@ class PdfEngine {
                 pw.Container(height: 1, width: 180, color: PdfColors.black),
                 pw.SizedBox(height: 4),
                 pw.Text(
-                  nomeCliente.toUpperCase(),
+                  _limparTextoPdf(nomeCliente).toUpperCase(),
                   maxLines: 1,
                   style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9.5),
                   textAlign: pw.TextAlign.center,
                 ),
                 pw.Text(
-                  cargoCliente,
+                  _limparTextoPdf(cargoCliente),
                   style: const pw.TextStyle(fontSize: 8, color: _corTextoCinza),
                   textAlign: pw.TextAlign.center,
                 ),
@@ -1240,6 +1258,65 @@ class PdfEngine {
         ],
       ),
     );
+  }
+
+  static List<pw.Widget> _montarCardsFotosPadronizadas(List<FotoRelatorio>? fotos) {
+    if (fotos == null || fotos.isEmpty) return [];
+    final List<pw.Widget> cards = [];
+    for (var f in fotos) {
+      try {
+        final arq = File(f.caminhoArquivo);
+        if (arq.existsSync()) {
+          final bytes = arq.readAsBytesSync();
+          final imagemPdf = pw.MemoryImage(bytes is Uint8List ? bytes : Uint8List.fromList(bytes));
+          cards.add(
+            pw.Container(
+              width: 168,
+              padding: const pw.EdgeInsets.all(5),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.white,
+                border: pw.Border.all(color: _corBorda, width: 0.8),
+                borderRadius: pw.BorderRadius.circular(5),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.center,
+                mainAxisSize: pw.MainAxisSize.min,
+                children: [
+                  pw.Container(
+                    width: 113,
+                    height: 113,
+                    decoration: pw.BoxDecoration(
+                      color: _corFundoCinza,
+                      borderRadius: pw.BorderRadius.circular(4),
+                    ),
+                    child: pw.ClipRRect(
+                      horizontalRadius: 4,
+                      verticalRadius: 4,
+                      child: pw.Image(imagemPdf, fit: pw.BoxFit.cover),
+                    ),
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    _limparTextoPdf(f.legenda.isNotEmpty ? f.legenda : 'Registro de Campo'),
+                    textAlign: pw.TextAlign.center,
+                    maxLines: 2,
+                    style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black),
+                  ),
+                  if (f.avaria.trim().isNotEmpty)
+                    pw.Text(
+                      _limparTextoPdf(f.avaria),
+                      textAlign: pw.TextAlign.center,
+                      maxLines: 2,
+                      style: const pw.TextStyle(fontSize: 7, color: _corLaranja),
+                    ),
+                ],
+              ),
+            ),
+          );
+        }
+      } catch (_) {}
+    }
+    return cards;
   }
 
   static Future<File> apenasGerarPdf({
@@ -1259,9 +1336,10 @@ class PdfEngine {
   }) async {
     await carregarDadosEmpresaParaPdf();
     final pdf = pw.Document();
-    final tipoDocumento = (tipoDoc ?? 'ORÇAMENTO').toUpperCase();
-    final codigoAutenticidade = _gerarCodigoAutenticidade('EH');
+    final tipoDocumento = _limparTextoPdf((tipoDoc ?? 'ORÇAMENTO').toUpperCase());
+    final codigoAutenticidade = _gerarCodigoAutenticidade('OSP');
     final dataEmissaoFormatada = DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now());
+    final nomeEmp = _nomeEmpresaDinamico;
 
     String nomeCli = '';
     String foneCli = '';
@@ -1274,10 +1352,10 @@ class PdfEngine {
       enderecoCli = cliente.enderecoCompleto;
       docCli = cliente.documento;
     } else if (cliente is Map) {
-      nomeCli = cliente['nome'] ?? '';
-      foneCli = cliente['telefone'] ?? '';
-      enderecoCli = cliente['endereco'] ?? '';
-      docCli = cliente['documento'] ?? cliente['cpf_cnpj'] ?? cliente['cnpj'] ?? '';
+      nomeCli = (cliente['nome'] ?? '').toString();
+      foneCli = (cliente['telefone'] ?? '').toString();
+      enderecoCli = (cliente['endereco'] ?? '').toString();
+      docCli = (cliente['documento'] ?? cliente['cpf_cnpj'] ?? cliente['cnpj'] ?? '').toString();
     }
 
     double totalCalculado = valorTotal ?? 0.0;
@@ -1285,407 +1363,364 @@ class PdfEngine {
       totalCalculado = itens.fold(0.0, (acc, item) => acc + item.subtotal);
     }
 
-    pdf.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-        build: (pw.Context context) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-                            _construirCabecalhoEmpresa(),
-              pw.SizedBox(height: 8),
+    final fotosCards = _montarCardsFotosPadronizadas(fotos);
+    final textoObsLimpo = _limparTextoPdf((obs ?? observacoes ?? '').toString());
 
-              // FAIXA DE DESTAQUE NO TOPO DO PDF
-              if (destaque != null && destaque.trim().isNotEmpty) ...[
-                pw.Container(
-                  width: double.infinity,
-                  padding: const pw.EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-                  decoration: pw.BoxDecoration(
-                    color: _corAzulMarinho,
-                    borderRadius: pw.BorderRadius.circular(3),
-                  ),
-                  child: pw.Text(
-                    destaque.trim().toUpperCase(),
-                    textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(
-                      color: PdfColors.white,
-                      fontWeight: pw.FontWeight.bold,
-                      fontSize: 9.5,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                ),
-                pw.SizedBox(height: 6),
-              ],
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: pw.CrossAxisAlignment.center,
-                children: [
-                  pw.Container(
-                    padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                    decoration: pw.BoxDecoration(
-                      border: pw.Border.all(color: _corLaranja, width: 1.5),
-                      borderRadius: pw.BorderRadius.circular(16),
-                    ),
-                    child: pw.Text(
-                      tipoDocumento,
-                      style: pw.TextStyle(
-                        color: _corLaranja,
-                        fontWeight: pw.FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.end,
-                    children: [
-                      pw.RichText(
-                        text: pw.TextSpan(
-                          children: [
-                            pw.TextSpan(text: 'EMISSÃO: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8)),
-                            pw.TextSpan(text: dataEmissaoFormatada, style: const pw.TextStyle(fontSize: 8)),
-                          ],
-                        ),
-                      ),
-                      pw.SizedBox(height: 1),
-                      pw.RichText(
-                        text: pw.TextSpan(
-                          children: [
-                            pw.TextSpan(text: 'AUTENTICIDADE: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8)),
-                            pw.TextSpan(text: codigoAutenticidade, style: const pw.TextStyle(fontSize: 8)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+        header: (pw.Context context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            _construirCabecalhoEmpresa(),
+            pw.SizedBox(height: 6),
+          ],
+        ),
+        footer: (pw.Context context) => pw.Container(
+          margin: const pw.EdgeInsets.only(top: 6),
+          padding: const pw.EdgeInsets.only(top: 4),
+          decoration: const pw.BoxDecoration(
+            border: pw.Border(top: pw.BorderSide(color: _corBorda, width: 0.5)),
+          ),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'Assinado digitalmente por $nomeEmp  |  Autenticidade: $codigoAutenticidade',
+                style: const pw.TextStyle(fontSize: 7, color: _corTextoCinza),
               ),
-              pw.SizedBox(height: 10),
+              pw.Text(
+                'Pagina ${context.pageNumber} de ${context.pagesCount}',
+                style: const pw.TextStyle(fontSize: 7, color: _corTextoCinza),
+              ),
+            ],
+          ),
+        ),
+        build: (pw.Context context) => [
+          if (destaque != null && destaque.trim().isNotEmpty) ...[
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.symmetric(vertical: 4.5, horizontal: 8),
+              decoration: pw.BoxDecoration(
+                color: _corAzulMarinho,
+                borderRadius: pw.BorderRadius.circular(3),
+              ),
+              child: pw.Text(
+                _limparTextoPdf(destaque).toUpperCase(),
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(
+                  color: PdfColors.white,
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: 9.5,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ),
+            pw.SizedBox(height: 6),
+          ],
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: [
               pw.Container(
-                padding: const pw.EdgeInsets.all(8),
+                padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: _corBorda),
-                  borderRadius: pw.BorderRadius.circular(4),
+                  border: pw.Border.all(color: _corLaranja, width: 1.5),
+                  borderRadius: pw.BorderRadius.circular(16),
                 ),
-                child: pw.Column(
-                  children: [
-                    pw.Row(
-                      children: [
-                        pw.Expanded(
-                          flex: 6,
-                          child: pw.RichText(
-                            text: pw.TextSpan(
-                              children: [
-                                pw.TextSpan(text: 'Cliente: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
-                                pw.TextSpan(text: nomeCli.toUpperCase(), style: const pw.TextStyle(fontSize: 8.5)),
-                              ],
-                            ),
-                          ),
-                        ),
-                        pw.Expanded(
-                          flex: 4,
-                          child: pw.RichText(
-                            text: pw.TextSpan(
-                              children: [
-                                pw.TextSpan(text: 'Doc: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
-                                pw.TextSpan(text: docCli, style: const pw.TextStyle(fontSize: 8.5)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    pw.SizedBox(height: 4),
-                    pw.Row(
-                      children: [
-                        pw.Expanded(
-                          flex: 6,
-                          child: pw.RichText(
-                            text: pw.TextSpan(
-                              children: [
-                                pw.TextSpan(text: 'End: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
-                                pw.TextSpan(text: enderecoCli, style: const pw.TextStyle(fontSize: 8.5)),
-                              ],
-                            ),
-                          ),
-                        ),
-                        pw.Expanded(
-                          flex: 4,
-                          child: pw.RichText(
-                            text: pw.TextSpan(
-                              children: [
-                                pw.TextSpan(text: 'Fone: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
-                                pw.TextSpan(text: foneCli, style: const pw.TextStyle(fontSize: 8.5)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                child: pw.Text(
+                  tipoDocumento,
+                  style: pw.TextStyle(color: _corLaranja, fontWeight: pw.FontWeight.bold, fontSize: 11.5),
                 ),
               ),
-              pw.SizedBox(height: 10),
-                            // 1. PARECER TÉCNICO / LAUDO (SEPARADO)
-              if (laudoDescritivo != null && laudoDescritivo.trim().isNotEmpty) ...[
-                pw.Container(
-                  width: double.infinity,
-                  padding: const pw.EdgeInsets.all(6),
-                  decoration: pw.BoxDecoration(
-                    color: PdfColors.grey100,
-                    borderRadius: pw.BorderRadius.circular(4),
-                    border: pw.Border.all(color: _corBorda, width: 0.5),
-                  ),
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
-                    children: [
-                      pw.Text('PARECER TÉCNICO / DIAGNÓSTICO:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8, color: _corAzulMarinho)),
-                      pw.SizedBox(height: 2),
-                      pw.Text(laudoDescritivo.trim(), style: const pw.TextStyle(fontSize: 7.5)),
-                    ],
-                  ),
-                ),
-                pw.SizedBox(height: 6),
-              ],
-              if (itens != null && itens.isNotEmpty) ...[
-                pw.Table(
-                  columnWidths: const {
-                    0: pw.FlexColumnWidth(5.5),
-                    1: pw.FlexColumnWidth(1.2),
-                    2: pw.FlexColumnWidth(2.0),
-                    3: pw.FlexColumnWidth(2.0),
-                  },
-                  children: [
-                    pw.TableRow(
-                      decoration: const pw.BoxDecoration(color: _corAzulMarinho),
-                      children: [
-                        pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
-                          child: pw.Text('DESCRIÇÃO', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8)),
-                        ),
-                        pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 4),
-                          child: pw.Text('QTD', textAlign: pw.TextAlign.center, style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8)),
-                        ),
-                        pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 4),
-                          child: pw.Text('VALOR UNIT.', textAlign: pw.TextAlign.right, style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8)),
-                        ),
-                        pw.Padding(
-                          padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
-                          child: pw.Text('SUBTOTAL', textAlign: pw.TextAlign.right, style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8)),
-                        ),
-                      ],
-                    ),
-                    ...itens.map((it) {
-                      return pw.TableRow(
-                        decoration: const pw.BoxDecoration(
-                          border: pw.Border(bottom: pw.BorderSide(color: _corBorda, width: 0.5)),
-                        ),
-                        children: [
-                          pw.Padding(
-                            padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-                            child: pw.Text(it.descricao, style: const pw.TextStyle(fontSize: 8)),
-                          ),
-                          pw.Padding(
-                            padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                            child: pw.Text(it.quantidade.toString(), textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8)),
-                          ),
-                          pw.Padding(
-                            padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                            child: pw.Text(
-                              it.valorUnitario > 0 ? NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$').format(it.valorUnitario) : '-',
-                              textAlign: pw.TextAlign.right,
-                              style: const pw.TextStyle(fontSize: 8),
-                            ),
-                          ),
-                          pw.Padding(
-                            padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-                            child: pw.Text(
-                              it.subtotal > 0 ? NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$').format(it.subtotal) : '-',
-                              textAlign: pw.TextAlign.right,
-                              style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                      );
-                    }),
-                  ],
-                ),
-                pw.SizedBox(height: 8),
-              ],
-              if ((obs != null && obs.isNotEmpty) || (observacoes != null && observacoes.isNotEmpty)) ...[
-                pw.Container(
-                  width: double.infinity,
-                  padding: const pw.EdgeInsets.all(6),
-                  decoration: pw.BoxDecoration(
-                    color: _corFundoCinza,
-                    borderRadius: pw.BorderRadius.circular(3),
-                  ),
-                  child: pw.RichText(
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.RichText(
                     text: pw.TextSpan(
                       children: [
-                        pw.TextSpan(text: 'Obs/Garantia: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8, color: PdfColors.black)),
-                        pw.TextSpan(text: (obs ?? observacoes ?? ''), style: const pw.TextStyle(fontSize: 8, color: _corTextoCinza)),
+                        pw.TextSpan(text: 'EMISSAO: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8)),
+                        pw.TextSpan(text: dataEmissaoFormatada, style: const pw.TextStyle(fontSize: 8)),
                       ],
                     ),
                   ),
-                ),
-              ],
-              pw.Spacer(),
-              pw.Container(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: pw.BoxDecoration(
-                  color: _corAzulMarinho,
-                  borderRadius: pw.BorderRadius.circular(4),
-                ),
-                child: pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text(
-                      'TOTAL GERAL:',
-                      style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 11),
+                  pw.SizedBox(height: 1),
+                  pw.RichText(
+                    text: pw.TextSpan(
+                      children: [
+                        pw.TextSpan(text: 'AUTENTICIDADE: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8)),
+                        pw.TextSpan(text: codigoAutenticidade, style: const pw.TextStyle(fontSize: 8)),
+                      ],
                     ),
-                    pw.Text(
-                      NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$').format(totalCalculado),
-                      style: pw.TextStyle(color: _corCianoValor, fontWeight: pw.FontWeight.bold, fontSize: 14),
-                    ),
-                  ],
-                ),
-              ),
-              pw.SizedBox(height: 24),
-              _construirAssinaturas(
-                nomeEmpresaResponsavel: (dadosEmpresaAtual?['nome']?.toString().trim().isNotEmpty == true) ? dadosEmpresaAtual!['nome'].toString() : 'O.S. PRIME',
-                cargoEmpresa: tecnico != null && tecnico.isNotEmpty ? tecnico : 'Stanley Heinzen',
-                nomeCliente: nomeCli.isNotEmpty ? nomeCli : 'Assinatura do Cliente',
-                cargoCliente: 'Assinatura do Cliente / Aceite',
-              ),
-              pw.SizedBox(height: 12),
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text(
-                    'Assinado digitalmente por Elétro Heinzen | Autenticidade: $codigoAutenticidade',
-                    style: const pw.TextStyle(fontSize: 7, color: _corTextoCinza),
-                  ),
-                  pw.Text(
-                    fotos != null && fotos.isNotEmpty ? 'Página 1 de 2' : 'Página 1 de 1',
-                    style: const pw.TextStyle(fontSize: 7, color: _corTextoCinza),
                   ),
                 ],
               ),
             ],
-          );
-        },
-      ),
-    );
-
-    if (fotos != null && fotos.isNotEmpty) {
-      final List<pw.Widget> fotosWidgets = [];
-
-      for (var f in fotos) {
-        try {
-          final arq = File(f.caminhoArquivo);
-          if (arq.existsSync()) {
-            final bytes = arq.readAsBytesSync();
-            final imagemPdf = pw.MemoryImage(bytes is Uint8List ? bytes : Uint8List.fromList(bytes));
-
-            fotosWidgets.add(
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Container(
-                    height: 175,
-                    decoration: pw.BoxDecoration(
-                      border: pw.Border.all(color: _corBorda),
-                      borderRadius: pw.BorderRadius.circular(6),
-                    ),
-                    child: pw.ClipRRect(
-                      horizontalRadius: 6,
-                      verticalRadius: 6,
-                      child: pw.Image(imagemPdf, fit: pw.BoxFit.contain),
-                    ),
-                  ),
-                  pw.SizedBox(height: 4),
-                  pw.Text(
-                    f.legenda.isNotEmpty ? f.legenda : 'Registro Fotográfico',
-                    style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: PdfColors.black),
-                  ),
-                ],
-              ),
-            );
-          }
-        } catch (_) {}
-      }
-
-      pdf.addPage(
-        pw.Page(
-          pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-          build: (pw.Context context) {
-            return pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
+          ),
+          pw.SizedBox(height: 8),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(8),
+            decoration: pw.BoxDecoration(
+              color: _corFundoCinza,
+              border: pw.Border.all(color: _corBorda),
+              borderRadius: pw.BorderRadius.circular(4),
+            ),
+            child: pw.Column(
               children: [
                 pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          'ELÉTRO HEINZEN | LAUDO FOTOGRÁFICO DE CAMPO',
-                          style: pw.TextStyle(fontSize: 10.5, fontWeight: pw.FontWeight.bold, color: _corAzulMarinho),
+                    pw.Expanded(
+                      flex: 6,
+                      child: pw.RichText(
+                        text: pw.TextSpan(
+                          children: [
+                            pw.TextSpan(text: 'Cliente: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
+                            pw.TextSpan(text: _limparTextoPdf(nomeCli).toUpperCase(), style: const pw.TextStyle(fontSize: 8.5)),
+                          ],
                         ),
-                        pw.SizedBox(height: 2),
-                        pw.Text(
-                          'Comprovação técnica de serviços, equipamentos e peças da obra',
-                          style: const pw.TextStyle(fontSize: 7.5, color: _corTextoCinza),
-                        ),
-                      ],
-                    ),
-                    pw.Container(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: pw.BoxDecoration(
-                        border: pw.Border.all(color: _corCiano, width: 1.2),
-                        borderRadius: pw.BorderRadius.circular(4),
                       ),
-                      child: pw.Text(
-                        'CÓDIGO: $codigoAutenticidade',
-                        style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: _corAzulMarinho),
+                    ),
+                    pw.Expanded(
+                      flex: 4,
+                      child: pw.RichText(
+                        text: pw.TextSpan(
+                          children: [
+                            pw.TextSpan(text: 'Doc: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
+                            pw.TextSpan(text: _limparTextoPdf(docCli), style: const pw.TextStyle(fontSize: 8.5)),
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
                 pw.SizedBox(height: 4),
-                pw.Container(height: 1.5, color: _corCiano),
-                pw.SizedBox(height: 12),
-                pw.Expanded(
-                  child: pw.GridView(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 0.85,
-                    children: fotosWidgets,
-                  ),
-                ),
                 pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
-                    pw.Text(
-                      'Anexo integrante do documento $tipoDocumento • Autenticidade pericial vinculada',
-                      style: const pw.TextStyle(fontSize: 7, color: _corTextoCinza),
+                    pw.Expanded(
+                      flex: 6,
+                      child: pw.RichText(
+                        text: pw.TextSpan(
+                          children: [
+                            pw.TextSpan(text: 'End: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
+                            pw.TextSpan(text: _limparTextoPdf(enderecoCli), style: const pw.TextStyle(fontSize: 8.5)),
+                          ],
+                        ),
+                      ),
                     ),
-                    pw.Text('Página 2 de 2', style: const pw.TextStyle(fontSize: 7, color: _corTextoCinza)),
+                    pw.Expanded(
+                      flex: 4,
+                      child: pw.RichText(
+                        text: pw.TextSpan(
+                          children: [
+                            pw.TextSpan(text: 'Fone: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
+                            pw.TextSpan(text: _limparTextoPdf(foneCli), style: const pw.TextStyle(fontSize: 8.5)),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ],
-            );
-          },
-        ),
-      );
-    }
+            ),
+          ),
+          pw.SizedBox(height: 8),
+          if (equipamentos != null && equipamentos.isNotEmpty) ...[
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(6),
+              decoration: pw.BoxDecoration(
+                color: _corFundoCinza,
+                borderRadius: pw.BorderRadius.circular(4),
+                border: pw.Border.all(color: _corBorda, width: 0.6),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text('EQUIPAMENTOS AVALIADOS:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8, color: _corAzulMarinho)),
+                  pw.SizedBox(height: 2),
+                  ...equipamentos.map((eq) => pw.Text(
+                        _limparTextoPdf('- ${eq.tipo}  |  Marca: ${eq.marca}  |  Modelo: ${eq.modelo}  |  Potencia: ${eq.potencia}  |  Tensao: ${eq.tensao}'),
+                        style: const pw.TextStyle(fontSize: 7.5),
+                      )),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 6),
+          ],
+          if (laudoDescritivo != null && laudoDescritivo.trim().isNotEmpty) ...[
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(6),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey100,
+                borderRadius: pw.BorderRadius.circular(4),
+                border: pw.Border.all(color: _corBorda, width: 0.5),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text('PARECER TECNICO / DIAGNOSTICO:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8, color: _corAzulMarinho)),
+                  pw.SizedBox(height: 2),
+                  pw.Text(_limparTextoPdf(laudoDescritivo), style: const pw.TextStyle(fontSize: 7.8)),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 6),
+          ],
+          if (itens != null && itens.isNotEmpty) ...[
+            pw.Table(
+              columnWidths: const {
+                0: pw.FlexColumnWidth(5.5),
+                1: pw.FlexColumnWidth(1.2),
+                2: pw.FlexColumnWidth(2.0),
+                3: pw.FlexColumnWidth(2.0),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: _corAzulMarinho),
+                  children: [
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+                      child: pw.Text('DESCRICAO', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8)),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+                      child: pw.Text('QTD', textAlign: pw.TextAlign.center, style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8)),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+                      child: pw.Text('VALOR UNIT.', textAlign: pw.TextAlign.right, style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8)),
+                    ),
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+                      child: pw.Text('SUBTOTAL', textAlign: pw.TextAlign.right, style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8)),
+                    ),
+                  ],
+                ),
+                ...itens.map((it) {
+                  final qtdFmt = (it.quantidade % 1 == 0) ? it.quantidade.toInt().toString() : it.quantidade.toString();
+                  return pw.TableRow(
+                    decoration: const pw.BoxDecoration(
+                      border: pw.Border(bottom: pw.BorderSide(color: _corBorda, width: 0.5)),
+                    ),
+                    children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 5.5, horizontal: 6),
+                        child: pw.Text(_limparTextoPdf(it.descricao), style: const pw.TextStyle(fontSize: 8)),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 5.5, horizontal: 4),
+                        child: pw.Text(qtdFmt, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8)),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 5.5, horizontal: 4),
+                        child: pw.Text(
+                          it.valorUnitario > 0 ? NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$').format(it.valorUnitario) : '-',
+                          textAlign: pw.TextAlign.right,
+                          style: const pw.TextStyle(fontSize: 8),
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 5.5, horizontal: 6),
+                        child: pw.Text(
+                          it.subtotal > 0 ? NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$').format(it.subtotal) : '-',
+                          textAlign: pw.TextAlign.right,
+                          style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  );
+                }),
+              ],
+            ),
+            pw.SizedBox(height: 6),
+          ],
+          pw.Container(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: pw.BoxDecoration(
+              color: _corAzulMarinho,
+              borderRadius: pw.BorderRadius.circular(4),
+            ),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'TOTAL GERAL:',
+                  style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 10.5),
+                ),
+                pw.Text(
+                  NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$').format(totalCalculado),
+                  style: pw.TextStyle(color: _corCianoValor, fontWeight: pw.FontWeight.bold, fontSize: 13.5),
+                ),
+              ],
+            ),
+          ),
+          if (textoObsLimpo.isNotEmpty) ...[
+            pw.SizedBox(height: 5),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(6),
+              decoration: pw.BoxDecoration(
+                color: _corFundoCinza,
+                borderRadius: pw.BorderRadius.circular(3),
+                border: pw.Border.all(color: _corBorda, width: 0.5),
+              ),
+              child: pw.RichText(
+                text: pw.TextSpan(
+                  children: [
+                    pw.TextSpan(text: 'Obs/Garantia: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 7.8, color: PdfColors.black)),
+                    pw.TextSpan(text: textoObsLimpo, style: const pw.TextStyle(fontSize: 7.8, color: _corTextoCinza)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (fotosCards.isNotEmpty) ...[
+            pw.SizedBox(height: 10),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(8),
+              decoration: pw.BoxDecoration(
+                color: _corFundoCinza,
+                borderRadius: pw.BorderRadius.circular(5),
+                border: pw.Border.all(color: _corBorda, width: 0.7),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Text(
+                        '$nomeEmp  |  LAUDO FOTOGRAFICO DE CAMPO / BANCADA',
+                        style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _corAzulMarinho),
+                      ),
+                      pw.Text(
+                        'Fotos Padronizadas (4x4 cm)',
+                        style: const pw.TextStyle(fontSize: 7.2, color: _corTextoCinza),
+                      ),
+                    ],
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: fotosCards,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          _construirAssinaturas(
+            nomeEmpresaResponsavel: nomeEmp,
+            cargoEmpresa: tecnico != null && tecnico.isNotEmpty ? tecnico : 'Responsavel Tecnico',
+            nomeCliente: nomeCli.isNotEmpty ? nomeCli : 'Assinatura do Cliente',
+            cargoCliente: 'Assinatura do Cliente / Aceite',
+          ),
+        ],
+      ),
+    );
 
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/${tipoDocumento.toLowerCase().replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}.pdf');
@@ -1725,75 +1760,49 @@ class PdfEngine {
       dados: dados,
     );
     try {
-      await Share.shareXFiles([XFile(file.path)], text: 'Documento Eletro Heinzen');
+      await Share.shareXFiles([XFile(file.path)], text: 'Documento $_nomeEmpresaDinamico');
     } catch (_) {}
   }
 
   static Future<File> gerarPdfRelatorioCompleto(RelatorioCondominioModel r) async {
     await carregarDadosEmpresaParaPdf();
     final pdf = pw.Document();
-    final codigoLaudo = _gerarCodigoAutenticidade('EH-REL');
+    final codigoLaudo = _gerarCodigoAutenticidade('OSP-REL');
+    final nomeEmp = _nomeEmpresaDinamico;
     final dataEmissaoTexto = r.dataEmissao.isNotEmpty
-        ? r.dataEmissao
+        ? _limparTextoPdf(r.dataEmissao)
         : DateFormat('dd/MM/yyyy - HH:mm').format(DateTime.now());
 
-    final List<pw.Widget> listaFotosRender = [];
-    for (var foto in r.fotos) {
-      try {
-        final f = File(foto.caminhoArquivo);
-        if (f.existsSync()) {
-          final imgBytes = f.readAsBytesSync();
-          listaFotosRender.add(
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Container(
-                  height: 110,
-                  decoration: pw.BoxDecoration(
-                    border: pw.Border.all(color: _corBorda),
-                    borderRadius: pw.BorderRadius.circular(4),
-                  ),
-                  child: pw.ClipRRect(
-                    horizontalRadius: 4,
-                    verticalRadius: 4,
-                    child: pw.Image(pw.MemoryImage(imgBytes is Uint8List ? imgBytes : Uint8List.fromList(imgBytes)), fit: pw.BoxFit.cover),
-                  ),
-                ),
-                pw.SizedBox(height: 3),
-                pw.Text(
-                  foto.legenda.isNotEmpty ? foto.legenda : 'Registro Fotográfico',
-                  style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold),
-                ),
-              ],
-            ),
-          );
-        }
-      } catch (_) {}
-    }
+    final listaFotosRender = _montarCardsFotosPadronizadas(r.fotos);
 
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-        header: (pw.Context context) => _construirCabecalhoEmpresa(),
+        margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+        header: (pw.Context context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            _construirCabecalhoEmpresa(),
+            pw.SizedBox(height: 6),
+          ],
+        ),
         footer: (pw.Context context) => pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 8),
+          padding: const pw.EdgeInsets.only(top: 6),
           child: pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Text(
-                'Laudo Técnico Oficial Elétro Heinzen | Cód: $codigoLaudo',
+                'Laudo Tecnico Oficial $nomeEmp  |  Cod: $codigoLaudo',
                 style: const pw.TextStyle(fontSize: 7, color: _corTextoCinza),
               ),
               pw.Text(
-                'Página ${context.pageNumber} de ${context.pagesCount}',
+                'Pagina ${context.pageNumber} de ${context.pagesCount}',
                 style: const pw.TextStyle(fontSize: 7, color: _corTextoCinza),
               ),
             ],
           ),
         ),
         build: (pw.Context context) => [
-          pw.SizedBox(height: 8),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -1805,18 +1814,14 @@ class PdfEngine {
                   borderRadius: pw.BorderRadius.circular(16),
                 ),
                 child: pw.Text(
-                  r.tipoDocumento.toUpperCase(),
-                  style: pw.TextStyle(
-                    color: _corCiano,
-                    fontWeight: pw.FontWeight.bold,
-                    fontSize: 11,
-                  ),
+                  _limparTextoPdf(r.tipoDocumento).toUpperCase(),
+                  style: pw.TextStyle(color: _corCiano, fontWeight: pw.FontWeight.bold, fontSize: 11),
                 ),
               ),
               pw.RichText(
                 text: pw.TextSpan(
                   children: [
-                    pw.TextSpan(text: 'EMISSÃO: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8)),
+                    pw.TextSpan(text: 'EMISSAO: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8)),
                     pw.TextSpan(text: dataEmissaoTexto, style: const pw.TextStyle(fontSize: 8)),
                   ],
                 ),
@@ -1827,6 +1832,7 @@ class PdfEngine {
           pw.Container(
             padding: const pw.EdgeInsets.all(8),
             decoration: pw.BoxDecoration(
+              color: _corFundoCinza,
               border: pw.Border.all(color: _corBorda),
               borderRadius: pw.BorderRadius.circular(4),
             ),
@@ -1838,8 +1844,8 @@ class PdfEngine {
                       child: pw.RichText(
                         text: pw.TextSpan(
                           children: [
-                            pw.TextSpan(text: 'CONDOMÍNIO / LOCAL: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
-                            pw.TextSpan(text: r.nomeCondominio.toUpperCase(), style: const pw.TextStyle(fontSize: 8.5)),
+                            pw.TextSpan(text: 'CONDOMINIO / LOCAL: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
+                            pw.TextSpan(text: _limparTextoPdf(r.nomeCondominio).toUpperCase(), style: const pw.TextStyle(fontSize: 8.5)),
                           ],
                         ),
                       ),
@@ -1854,8 +1860,8 @@ class PdfEngine {
                       child: pw.RichText(
                         text: pw.TextSpan(
                           children: [
-                            pw.TextSpan(text: 'RESPONSÁVEL / SÍNDICO: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
-                            pw.TextSpan(text: r.sindicoResponsavel, style: const pw.TextStyle(fontSize: 8.5)),
+                            pw.TextSpan(text: 'RESPONSAVEL / SINDICO: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
+                            pw.TextSpan(text: _limparTextoPdf(r.sindicoResponsavel), style: const pw.TextStyle(fontSize: 8.5)),
                           ],
                         ),
                       ),
@@ -1866,7 +1872,7 @@ class PdfEngine {
                         text: pw.TextSpan(
                           children: [
                             pw.TextSpan(text: 'Fone: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
-                            pw.TextSpan(text: r.telefone, style: const pw.TextStyle(fontSize: 8.5)),
+                            pw.TextSpan(text: _limparTextoPdf(r.telefone), style: const pw.TextStyle(fontSize: 8.5)),
                           ],
                         ),
                       ),
@@ -1881,7 +1887,7 @@ class PdfEngine {
                         text: pw.TextSpan(
                           children: [
                             pw.TextSpan(text: 'End: ', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8.5)),
-                            pw.TextSpan(text: r.enderecoCompleto, style: const pw.TextStyle(fontSize: 8.5)),
+                            pw.TextSpan(text: _limparTextoPdf(r.enderecoCompleto), style: const pw.TextStyle(fontSize: 8.5)),
                           ],
                         ),
                       ),
@@ -1900,7 +1906,7 @@ class PdfEngine {
               borderRadius: pw.BorderRadius.circular(3),
             ),
             child: pw.Text(
-              r.tituloLaudo.isNotEmpty ? r.tituloLaudo.toUpperCase() : 'LAUDO TECNICO',
+              r.tituloLaudo.isNotEmpty ? _limparTextoPdf(r.tituloLaudo).toUpperCase() : 'LAUDO TECNICO',
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9.5),
             ),
@@ -1927,8 +1933,8 @@ class PdfEngine {
                     pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('TIPO', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 7.5))),
                     pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('MARCA', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 7.5))),
                     pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('MODELO', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 7.5))),
-                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('POTÊNCIA', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 7.5))),
-                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('TENSÃO', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('POTENCIA', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 7.5))),
+                    pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('TENSAO', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 7.5))),
                   ],
                 ),
                 ...r.equipamentos.map((eq) {
@@ -1937,11 +1943,11 @@ class PdfEngine {
                       border: pw.Border(bottom: pw.BorderSide(color: _corBorda, width: 0.5)),
                     ),
                     children: [
-                      pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(eq.tipo, style: const pw.TextStyle(fontSize: 7.5))),
-                      pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(eq.marca, style: const pw.TextStyle(fontSize: 7.5))),
-                      pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(eq.modelo, style: const pw.TextStyle(fontSize: 7.5))),
-                      pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(eq.potencia, style: const pw.TextStyle(fontSize: 7.5))),
-                      pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(eq.tensao, style: const pw.TextStyle(fontSize: 7.5))),
+                      pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(_limparTextoPdf(eq.tipo), style: const pw.TextStyle(fontSize: 7.5))),
+                      pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(_limparTextoPdf(eq.marca), style: const pw.TextStyle(fontSize: 7.5))),
+                      pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(_limparTextoPdf(eq.modelo), style: const pw.TextStyle(fontSize: 7.5))),
+                      pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(_limparTextoPdf(eq.potencia), style: const pw.TextStyle(fontSize: 7.5))),
+                      pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(_limparTextoPdf(eq.tensao), style: const pw.TextStyle(fontSize: 7.5))),
                     ],
                   );
                 }),
@@ -1961,12 +1967,12 @@ class PdfEngine {
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
-                    'DIAGNÓSTICO TÉCNICO E CONSTATAÇÕES:',
+                    'DIAGNOSTICO TECNICO E CONSTATACOES:',
                     style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8, color: _corAzulMarinho),
                   ),
                   pw.SizedBox(height: 3),
                   pw.Text(
-                    r.diagnosticoTecnico,
+                    _limparTextoPdf(r.diagnosticoTecnico),
                     style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.black),
                   ),
                 ],
@@ -1986,46 +1992,51 @@ class PdfEngine {
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
-                    'RECOMENDAÇÕES E SERVIÇOS PROPOSTOS:',
+                    'RECOMENDACOES E SERVICOS PROPOSTOS:',
                     style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8, color: _corLaranja),
                   ),
                   pw.SizedBox(height: 3),
                   pw.Text(
-                    r.recomendacoesServicos,
+                    _limparTextoPdf(r.recomendacoesServicos),
                     style: const pw.TextStyle(fontSize: 7.5, color: PdfColors.black),
                   ),
                 ],
               ),
             ),
-            pw.SizedBox(height: 12),
+            pw.SizedBox(height: 10),
           ],
-          _construirAssinaturas(
-            nomeEmpresaResponsavel: (dadosEmpresaAtual?['nome']?.toString().trim().isNotEmpty == true) ? dadosEmpresaAtual!['nome'].toString() : 'O.S. PRIME',
-            cargoEmpresa: r.tecnico.isNotEmpty ? r.tecnico : 'Administrador Heinzen',
-            nomeCliente: r.nomeCondominio.isNotEmpty ? r.nomeCondominio : 'Condomínio',
-            cargoCliente: 'Assinatura do Síndico / Condomínio',
-          ),
-          pw.SizedBox(height: 12),
           if (listaFotosRender.isNotEmpty) ...[
             pw.Container(
-              padding: const pw.EdgeInsets.only(bottom: 3),
-              decoration: const pw.BoxDecoration(
-                border: pw.Border(bottom: pw.BorderSide(color: _corCiano, width: 1.5)),
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(8),
+              decoration: pw.BoxDecoration(
+                color: _corFundoCinza,
+                borderRadius: pw.BorderRadius.circular(5),
+                border: pw.Border.all(color: _corBorda, width: 0.7),
               ),
-              child: pw.Text(
-                'LAUDO FOTOGRÁFICO DE REGISTRO (ATÉ 10 FOTOS)',
-                style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: _corAzulMarinho),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'LAUDO FOTOGRAFICO DE REGISTRO (4x4 CM)',
+                    style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _corAzulMarinho),
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: listaFotosRender,
+                  ),
+                ],
               ),
-            ),
-            pw.SizedBox(height: 8),
-            pw.GridView(
-              crossAxisCount: 3,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-              childAspectRatio: 0.88,
-              children: listaFotosRender,
             ),
           ],
+          _construirAssinaturas(
+            nomeEmpresaResponsavel: nomeEmp,
+            cargoEmpresa: r.tecnico.isNotEmpty ? r.tecnico : 'Responsavel Tecnico',
+            nomeCliente: r.nomeCondominio.isNotEmpty ? r.nomeCondominio : 'Condominio',
+            cargoCliente: 'Assinatura do Sindico / Condominio',
+          ),
         ],
       ),
     );
@@ -2055,10 +2066,15 @@ class PdfEngine {
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-        header: (pw.Context context) => _construirCabecalhoEmpresa(),
+        margin: const pw.EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+        header: (pw.Context context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            _construirCabecalhoEmpresa(),
+            pw.SizedBox(height: 6),
+          ],
+        ),
         build: (pw.Context context) => [
-          pw.SizedBox(height: 10),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
@@ -2069,11 +2085,11 @@ class PdfEngine {
                   borderRadius: pw.BorderRadius.circular(14),
                 ),
                 child: pw.Text(
-                  'RELATÓRIO DE ${tipoRelatorio.toUpperCase()}',
+                  'RELATORIO DE ${_limparTextoPdf(tipoRelatorio).toUpperCase()}',
                   style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: _corCiano),
                 ),
               ),
-              pw.Text('EMISSÃO: $dataEmissaoTexto', style: const pw.TextStyle(fontSize: 8, color: _corTextoCinza)),
+              pw.Text('EMISSAO: $dataEmissaoTexto', style: const pw.TextStyle(fontSize: 8, color: _corTextoCinza)),
             ],
           ),
           pw.SizedBox(height: 10),
@@ -2090,14 +2106,14 @@ class PdfEngine {
                 children: [
                   pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text('DATA', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8))),
                   pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text('CLIENTE', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8))),
-                  pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text('DESCRIÇÃO', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8))),
+                  pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text('DESCRICAO', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8))),
                   pw.Padding(padding: const pw.EdgeInsets.all(5), child: pw.Text('VALOR', textAlign: pw.TextAlign.right, style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 8))),
                 ],
               ),
               ...servicos.map((s) {
-                final d = (s['data'] ?? s['data_execucao'] ?? '').toString();
-                final c = (s['cliente'] ?? s['nome_cliente'] ?? '').toString();
-                final desc = (s['descricao'] ?? '').toString();
+                final d = _limparTextoPdf((s['data'] ?? s['data_execucao'] ?? '').toString());
+                final c = _limparTextoPdf((s['cliente'] ?? s['nome_cliente'] ?? '').toString());
+                final desc = _limparTextoPdf((s['descricao'] ?? '').toString());
                 final val = double.tryParse((s['valor'] ?? s['valor_total'] ?? s['valor_unitario'] ?? 0).toString()) ?? 0.0;
                 return pw.TableRow(
                   decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(color: _corBorda, width: 0.5))),
@@ -2125,7 +2141,7 @@ class PdfEngine {
             child: pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
               children: [
-                pw.Text('TOTAL DO PERÍODO:', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 10)),
+                pw.Text('TOTAL DO PERIODO:', style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 10)),
                 pw.Text(
                   NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$').format(somaTotal),
                   style: pw.TextStyle(color: _corCianoValor, fontWeight: pw.FontWeight.bold, fontSize: 11),
