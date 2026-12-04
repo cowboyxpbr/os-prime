@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,51 @@ import 'screens/licenca_bloqueada_page.dart';
 import 'screens/menu_principal_page.dart';
 
 class ServicoLicencaBugs {
+  static Future<List<Map<String, dynamic>>> lerCacheTabelaLocal(String tabela) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('cache_off_tabela_$tabela');
+      if (raw != null && raw.trim().isNotEmpty) {
+        final List dec = jsonDecode(raw);
+        return dec.map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<void> salvarCacheTabelaLocal(String tabela, List<Map<String, dynamic>> lista) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('cache_off_tabela_$tabela', jsonEncode(lista));
+    } catch (_) {}
+  }
+
+  static Future<void> aplicarUpdateLocalEEnfileirarOS({
+    dynamic id,
+    String? numeroOS,
+    required Map<String, dynamic> dados,
+    bool ehInsert = false,
+  }) async {
+    try {
+      final lista = await lerCacheTabelaLocal('ordens_servico');
+      final idStr = (id ?? '').toString().trim();
+      final numStr = (numeroOS ?? '').toString().trim().toLowerCase();
+      bool achou = false;
+      for (var item in lista) {
+        final iId = (item['id'] ?? '').toString().trim();
+        final iNum = (item['numero_os'] ?? '').toString().trim().toLowerCase();
+        if ((idStr.isNotEmpty && iId == idStr) || (numStr.isNotEmpty && iNum == numStr)) {
+          item.addAll(dados);
+          achou = true;
+          break;
+        }
+      }
+      if (!achou && ehInsert) {
+        lista.insert(0, Map<String, dynamic>.from(dados));
+      }
+      await salvarCacheTabelaLocal('ordens_servico', lista);
+    } catch (_) {}
+  }
   static const String whatsappSuporteComercial = "5547984553301";
   static bool _alertaVencimentoJaExibidoNaSessao = false;
   static DateTime? _ultimoErroEnviado;
