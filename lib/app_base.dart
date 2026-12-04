@@ -913,7 +913,7 @@ class BannerEletroHeinzen extends StatelessWidget {
   Widget build(BuildContext context) {
     final double largura = MediaQuery.of(context).size.width;
     final bool ehDesktop = largura > 650;
-    final double alturaBanner = ehDesktop ? 120.0 : (largura * 0.28).clamp(80.0, 130.0);
+    final double alturaBanner = ehDesktop ? 90.0 : (largura * 0.185).clamp(56.0, 88.0);
 
     return Container(
       width: double.infinity,
@@ -1440,7 +1440,7 @@ class PdfEngine {
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Text('PARECER TÉCNICO / LAUDO: (SEPARADO)', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8, color: _corAzulMarinho)),
+                      pw.Text('PARECER TÉCNICO / DIAGNÓSTICO:', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8, color: _corAzulMarinho)),
                       pw.SizedBox(height: 2),
                       pw.Text(laudoDescritivo.trim(), style: const pw.TextStyle(fontSize: 7.5)),
                     ],
@@ -1566,7 +1566,7 @@ class PdfEngine {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'Assinado digitalmente por Elétro Heinzen • Autenticidade: $codigoAutenticidade',
+                    'Assinado digitalmente por Elétro Heinzen | Autenticidade: $codigoAutenticidade',
                     style: const pw.TextStyle(fontSize: 7, color: _corTextoCinza),
                   ),
                   pw.Text(
@@ -1782,7 +1782,7 @@ class PdfEngine {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Text(
-                'Laudo Técnico Oficial Elétro Heinzen • Cód: $codigoLaudo',
+                'Laudo Técnico Oficial Elétro Heinzen | Cód: $codigoLaudo',
                 style: const pw.TextStyle(fontSize: 7, color: _corTextoCinza),
               ),
               pw.Text(
