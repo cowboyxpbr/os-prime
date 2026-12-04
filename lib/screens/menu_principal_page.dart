@@ -5,11 +5,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_base.dart';
 import '../main.dart';
+import '../models/os_model.dart';
 import '../modulo_financeiro.dart' hide TelaOSFuncionario;
 import '../modulo_cadastros.dart';
 import '../modulo_documentos.dart';
@@ -48,6 +48,9 @@ class TelaMenuPrincipal extends StatefulWidget {
 
 class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
   int _pendentesOffline = 0;
+  final Stream<List<Map<String, dynamic>>> _streamOSMenu = ServicoLicencaBugs.streamTabelaSegura('ordens_servico');
+  final Stream<List<Map<String, dynamic>>> _streamServicosMenu = ServicoLicencaBugs.streamTabelaSegura('servicos');
+  int _ultimoQtdFaturar = 0;
   StreamSubscription? _vigilanteSessaoSub;
   Timer? _timerAlarmeGlobal;
   final Set<String> _alarmesJaTocados = {};
@@ -147,35 +150,8 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
   }
 
   Future<void> _verificarLicenca() async {
-    try {
-      final res = await supabase.from('empresas').select().limit(1).maybeSingle();
-      if (res != null) {
-        final status = (res['status'] ?? 'ativo').toString().toLowerCase();
-        final validadeStr = res['validade']?.toString();
-        DateTime? validade;
-        if (validadeStr != null) {
-          validade = DateTime.tryParse(validadeStr);
-        }
-        final agora = DateTime.now();
-        final expirado = (validade != null && agora.isAfter(validade)) ||
-            status == 'bloqueado' ||
-            status == 'suspenso' ||
-            status == 'pendente' ||
-            status == 'aguardando_cadastro';
-
-        if (false) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (_) => LicencaBloqueadaPage(
-                dadosEmpresa: res,
-                usuarioLogado: widget.usuarioLogado,
-              ),
-            ),
-          );
-        }
-      }
-    } catch (_) {}
+    // Tabela empresas desativada (evita 404 e tela branca)
+    return;
   }
 
   @override
@@ -240,6 +216,14 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
     }
     final f = await CacheOffline.obterFilaServicosOffline();
     if (mounted) setState(() => _pendentesOffline = f.length);
+  }
+
+  Future<void> _marcarListaComoVisualizada(List<dynamic> ids) async {
+    for (final id in ids) {
+      if (id != null) {
+        await ServicoOS.marcarVisualizado(id);
+      }
+    }
   }
 
   Widget _construirAvatarUsuario(UsuarioApp u, {double raio = 22}) {
@@ -492,9 +476,11 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
                 });
               }
             } catch (e) {
-              ScaffoldMessenger.of(ctx).showSnackBar(
-                SnackBar(backgroundColor: Colors.redAccent, content: Text('Erro ao carregar imagem: $e')),
-              );
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(backgroundColor: Colors.redAccent, content: Text('Erro ao carregar imagem: $e')),
+                );
+              }
             }
           }
 
@@ -864,7 +850,7 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
     final bool temAcessoAdmin = widget.usuarioLogado.temAcessoAdmin;
 
     final String cargoDescricao = isMaster ? "Master" : (isSenior ? "Sênior" : "Técnico");
-    final meuLogin = widget.usuarioLogado.usuario.trim().toLowerCase();
+    final meuLoginChat = widget.usuarioLogado.usuario.trim().toLowerCase();
 
     return Scaffold(
       backgroundColor: corFundoApp,
@@ -881,7 +867,7 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
             final d = (m['destinatario'] ?? '').toString().trim().toLowerCase();
             final r = (m['remetente'] ?? '').toString().trim().toLowerCase();
             final visualizado = m['visualizado'] == true;
-            return d == meuLogin && r != meuLogin && !visualizado;
+            return d == meuLoginChat && r != meuLoginChat && !visualizado;
           }).length;
 
           return Stack(
@@ -1150,26 +1136,58 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
                       ),
                     Expanded(
                       child: StreamBuilder<List<Map<String, dynamic>>>(
-                        stream: supabase.from('ordens_servico').stream(primaryKey: ['id']),
+                        stream: _streamOSMenu,
                         builder: (context, snapOS) {
                           final todasOS = snapOS.data ?? [];
                           final meuLogin = widget.usuarioLogado.usuario.trim().toLowerCase().replaceAll('@', '');
                           final meuNome = widget.usuarioLogado.nome.trim().toLowerCase();
 
-                          int qtdOficina = 0;
-                          int qtdRua = 0;
+                          final List<dynamic> idsOficina = [];
+                          final List<dynamic> idsFaturar = [];
+                          final List<dynamic> idsCiclo = [];
+                          final List<dynamic> idsRua = [];
+
                           for (var o in todasOS) {
                             final st = (o['status'] ?? '').toString().trim().toLowerCase();
+                            if (st == 'cancelada' || st == 'faturada' || st == 'faturado' || st.contains('exclu')) continue;
+
+                            final bool naoVisto = o['visualizado_pelo_tecnico'] != true;
+                            if (!naoVisto) continue;
+
+                            final frentes = CicloOSHelper.parsearFrentesParalelas((o['descricao_problema'] ?? '').toString());
+                            if (frentes.temFrentesParalelas && (frentes.bancadaAtiva || frentes.ruaAtiva)) {
+                              if (frentes.bancadaAtiva) {
+                                final tecB = frentes.tecBancada.trim().toLowerCase().replaceAll('@', '');
+                                if (temAcessoAdmin || tecB == meuLogin || tecB == meuNome) idsOficina.add(o['id']);
+                              }
+                              if (frentes.ruaAtiva) {
+                                final tecR = frentes.tecRua.trim().toLowerCase().replaceAll('@', '');
+                                if (tecR == meuLogin || tecR == meuNome) idsRua.add(o['id']);
+                              }
+                              if (st.contains('parcial') && temAcessoAdmin) {
+                                idsCiclo.add(o['id']);
+                              }
+                              continue;
+                            }
+
                             final tec = (o['tecnico_designado'] ?? '').toString().trim().toLowerCase().replaceAll('@', '');
                             final bool ehMeu = tec == meuLogin || tec == meuNome;
-                            final bool naoVisto = o['visualizado_pelo_tecnico'] != true;
 
-                            if (st == 'em reparo de bancada' || st.contains('bancada') || st.contains('oficina')) {
-                              if ((temAcessoAdmin || ehMeu) && naoVisto) qtdOficina++;
+                            if (st == 'em reparo de bancada' || (st.contains('bancada') && !st.contains('+')) || st.contains('oficina')) {
+                              if (temAcessoAdmin || ehMeu) idsOficina.add(o['id']);
+                            } else if (st == 'aguardando faturamento') {
+                              if (temAcessoAdmin) idsFaturar.add(o['id']);
+                            } else if (st.contains('escritório') || st.contains('escritorio') || st.contains('parcial') || st == 'concluída' || st == 'concluida') {
+                              if (temAcessoAdmin) idsCiclo.add(o['id']);
                             } else if (st == 'pendente' || st == 'em andamento') {
-                              if (ehMeu && naoVisto) qtdRua++;
+                              if (ehMeu) idsRua.add(o['id']);
                             }
                           }
+
+                          final int qtdOficina = idsOficina.length;
+                          final int qtdFaturar = idsFaturar.length;
+                          final int qtdCiclo = idsCiclo.length;
+                          final int qtdRua = idsRua.length;
 
                           return ListView(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -1186,9 +1204,7 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
                                         corVerdeWhats,
                                         qtdRua,
                                         () async {
-                                          try {
-                                            await supabase.from('ordens_servico').update({'visualizado_pelo_tecnico': true}).eq('tecnico_designado', meuLogin);
-                                          } catch (_) {}
+                                          await _marcarListaComoVisualizada(idsRua);
                                           if (!context.mounted) return;
                                           Navigator.push(
                                             context,
@@ -1206,9 +1222,7 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
                                         Colors.orangeAccent,
                                         qtdOficina,
                                         () async {
-                                          try {
-                                            await supabase.from('ordens_servico').update({'visualizado_pelo_tecnico': true}).ilike('status', '%bancada%');
-                                          } catch (_) {}
+                                          await _marcarListaComoVisualizada(idsOficina);
                                           if (!context.mounted) return;
                                           Navigator.push(
                                             context,
@@ -1237,7 +1251,7 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
                                 ),
                                 const SizedBox(height: 8),
                                 _cardHorizontal(
-                                  "Meu Histórico e Relatório",
+                                  "Relatório",
                                   "Prestação de contas e histórico",
                                   Icons.history_edu_rounded,
                                   corAmareloSuave,
@@ -1253,29 +1267,54 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
                                 Row(
                                   children: [
                                     Expanded(
-                                      child: _cardCompacto(
-                                        "Faturar",
-                                        "Precificar",
-                                        Icons.cloud_sync_rounded,
-                                        corCianoEletrico,
-                                        () => Navigator.push(
-                                          context,
-                                          MaterialPageRoute(builder: (_) => const TelaFaturamento()),
-                                        ).then((_) => _sincronizar()),
+                                      child: StreamBuilder<List<Map<String, dynamic>>>(
+                                        stream: _streamServicosMenu,
+                                        builder: (context, snapSrv) {
+                                          int vencidasD1 = 0;
+                                          for (final s in (snapSrv.data ?? [])) {
+                                            final stSrv = (s['status'] ?? '').toString().trim();
+                                            if (!stSrv.startsWith('A Receber')) continue;
+                                            final plano = CobrancaHelper.extrairPlano((s['descricao'] ?? '').toString());
+                                            if (plano != null) {
+                                              vencidasD1 += plano.parcelas.where(CobrancaHelper.isVencidaD1).length;
+                                            }
+                                          }
+                                          final int badgeTotalFaturar = qtdFaturar + vencidasD1;
+                                          if (badgeTotalFaturar > _ultimoQtdFaturar) {
+                                            _ultimoQtdFaturar = badgeTotalFaturar;
+                                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                                              HapticFeedback.heavyImpact();
+                                              SystemSound.play(SystemSoundType.alert);
+                                            });
+                                          } else if (badgeTotalFaturar < _ultimoQtdFaturar) {
+                                            _ultimoQtdFaturar = badgeTotalFaturar;
+                                          }
+                                          return _cardCompactoComBadge(
+                                            "Faturar",
+                                            vencidasD1 > 0 ? "$vencidasD1 vencida(s) D+1" : "Precificar & Receber",
+                                            Icons.cloud_sync_rounded,
+                                            vencidasD1 > 0 ? Colors.redAccent : corCianoEletrico,
+                                            badgeTotalFaturar,
+                                            () async {
+                                              SystemSound.play(SystemSoundType.click);
+                                              await _marcarListaComoVisualizada(idsFaturar);
+                                              if (!context.mounted) return;
+                                              Navigator.push(context, MaterialPageRoute(builder: (_) => const TelaFaturamento())).then((_) => _sincronizar());
+                                            },
+                                          );
+                                        },
                                       ),
                                     ),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: _cardCompactoComBadge(
                                         "Oficina",
-                                        "Minha Bancada",
+                                        "Bancada",
                                         Icons.build_circle_rounded,
                                         Colors.orangeAccent,
                                         qtdOficina,
                                         () async {
-                                          try {
-                                            await supabase.from('ordens_servico').update({'visualizado_pelo_tecnico': true}).ilike('status', '%bancada%');
-                                          } catch (_) {}
+                                          await _marcarListaComoVisualizada(idsOficina);
                                           if (!context.mounted) return;
                                           Navigator.push(
                                             context,
@@ -1290,29 +1329,32 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
                                 Row(
                                   children: [
                                     Expanded(
-                                      child: _cardCompacto(
-                                        "Ordens de Serviço",
-                                        "Despacho & Gestão",
-                                        Icons.assignment_rounded,
+                                      child: _cardCompactoComBadge(
+                                        "Gerir Ciclo de O.S.",
+                                        "Torre de Controle",
+                                        Icons.alt_route_rounded,
                                         corAmareloSuave,
-                                        () => Navigator.push(
-                                          context,
-                                          MaterialPageRoute(builder: (_) => const TelaOSAdmin()),
-                                        ),
+                                        qtdCiclo,
+                                        () async {
+                                          await _marcarListaComoVisualizada(idsCiclo);
+                                          if (!context.mounted) return;
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(builder: (_) => const TelaOSAdmin()),
+                                          );
+                                        },
                                       ),
                                     ),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: _cardCompactoComBadge(
                                         "Minhas O.S.",
-                                        "Atendimento campo",
+                                        "Atendimento rua",
                                         Icons.assignment_ind_rounded,
                                         corVerdeWhats,
                                         qtdRua,
                                         () async {
-                                          try {
-                                            await supabase.from('ordens_servico').update({'visualizado_pelo_tecnico': true}).ilike('tecnico_designado', meuLogin);
-                                          } catch (_) {}
+                                          await _marcarListaComoVisualizada(idsRua);
                                           if (!context.mounted) return;
                                           Navigator.push(
                                             context,
@@ -1347,7 +1389,7 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
                                     Expanded(
                                       child: _cardCompacto(
                                         "Orçamento",
-                                        "5 Guias & Despacho",
+                                        "Central & Concluídos",
                                         Icons.request_quote_outlined,
                                         corAmareloSuave,
                                         () => Navigator.push(
@@ -1373,7 +1415,7 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
                                 ),
                                 const SizedBox(height: 8),
                                 _cardHorizontal(
-                                  "Relatórios de Condomínio",
+                                  "Laudo",
                                   "Laudos periciais com equipamentos, até 10 fotos e WhatsApp",
                                   Icons.apartment_rounded,
                                   corCianoEletrico,
@@ -1414,7 +1456,7 @@ class _TelaMenuPrincipalState extends State<TelaMenuPrincipal> {
                                 ),
                                 const SizedBox(height: 8),
                                 _cardHorizontal(
-                                  "Meu Histórico e Relatório",
+                                  "Relatório",
                                   "Prestação de contas e histórico de produção",
                                   Icons.history_edu_rounded,
                                   corAmareloSuave,

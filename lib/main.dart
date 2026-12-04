@@ -1,6 +1,6 @@
 // ============================================================================
 // ARQUIVO: INICIALIZAÇÃO, TEMA, LOGIN, RECUPERAÇÃO E NOTIFICAÇÕES ONESIGNAL
-// lib/main.dart (VERSÃO OFICIAL: O.S. Prime)
+// lib/main.dart (VERSÃO OFICIAL: Eletro Heinzen)
 // ============================================================================
 
 import 'package:flutter/material.dart';
@@ -84,7 +84,7 @@ class _TelaLoginState extends State<TelaLogin> {
     try {
       final res = await Supabase.instance.client.from('usuarios').select('id').ilike('cargo', 'master').limit(1);
       if (res.isEmpty && mounted) {
-        ServicoLicencaBugs.abrirModalCadastroEmpresaComChave(context);
+        {}
       }
     } catch (_) {}
   }
@@ -381,21 +381,6 @@ class _TelaLoginState extends State<TelaLogin> {
                           child: _carregando
                               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.black, strokeWidth: 2))
                               : const Text('ENTRAR', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 40,
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Colors.amberAccent),
-                            foregroundColor: Colors.amberAccent,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                          icon: const Icon(Icons.vpn_key_rounded, size: 18),
-                          label: const Text('CADASTRAR ADM MASTER & EMPRESA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5)),
-                          onPressed: () => ServicoLicencaBugs.abrirModalCadastroEmpresaComChave(context),
                         ),
                       ),
                     ],

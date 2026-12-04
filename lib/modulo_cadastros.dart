@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'app_base.dart';
 
 class TelaClientes extends StatefulWidget {
@@ -18,8 +19,31 @@ class _TelaClientesState extends State<TelaClientes> {
     _carregarDados();
   }
 
-    Future<void> _carregarDados() async {
+  void _ordenarAlfabeticamente(List<DadosCliente> lista) {
+    lista.sort((a, b) => a.nome.trim().toLowerCase().compareTo(b.nome.trim().toLowerCase()));
+  }
+
+  Future<void> _abrirWhatsCliente(String foneRaw, String nomeContato) async {
+    final digitos = foneRaw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digitos.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(backgroundColor: Colors.amber, content: Text('⚠️ Telefone não informado!')),
+        );
+      }
+      return;
+    }
+    final foneFinal = digitos.startsWith('55') ? digitos : '55$digitos';
+    final msg = Uri.encodeComponent('Olá $nomeContato, tudo bem? Aqui é da Eletro Heinzen.');
+    final uri = Uri.parse('https://wa.me/$foneFinal?text=$msg');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+  }
+
+  Future<void> _carregarDados() async {
     final locais = await CacheOffline.carregarClientesLocal();
+    _ordenarAlfabeticamente(locais);
     if (mounted) setState(() => _lista = locais);
 
     try {
@@ -31,7 +55,6 @@ class _TelaClientesState extends State<TelaClientes> {
         }
       }
 
-      // 🚀 SUBIDA AUTOMÁTICA: Pega os clientes do celular que não estão na nuvem e grava no Supabase
       final Set<String> nomesNaNuvem = remotos.map((c) => c.nome.trim().toLowerCase()).toSet();
       for (final loc in locais) {
         if (loc.nome.trim().isNotEmpty && !nomesNaNuvem.contains(loc.nome.trim().toLowerCase())) {
@@ -45,7 +68,7 @@ class _TelaClientesState extends State<TelaClientes> {
               'endereco': loc.endereco,
               'bairro': loc.bairro,
               'cidade': loc.cidade,
-              'complemento': loc.complemento,
+              'complemento': loc.complementoComExtras,
             };
             final ins = await supabase.from('clientes').insert(payloadSubida).select().maybeSingle().timeout(const Duration(seconds: 8));
             if (ins != null && ins['id'] != null) {
@@ -66,10 +89,167 @@ class _TelaClientesState extends State<TelaClientes> {
       }
 
       final unificada = mapa.values.toList();
-      unificada.sort((a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()));
+      _ordenarAlfabeticamente(unificada);
       await CacheOffline.salvarClientesLocal(unificada);
       if (mounted) setState(() => _lista = unificada);
     } catch (_) {}
+  }
+
+  Widget _linhaDetalheLeitura(String rotulo, String valor, {Color corValor = corTextoClaro, Widget? acaoDireita}) {
+    final textoExibir = valor.trim().isNotEmpty ? valor.trim() : 'Não informado';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0E1626),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0x2600D4FF)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(rotulo, style: const TextStyle(color: Colors.grey, fontSize: 10.5, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 3),
+                SelectableText(
+                  textoExibir,
+                  style: TextStyle(
+                    color: valor.trim().isNotEmpty ? corValor : Colors.white38,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (acaoDireita != null) acaoDireita,
+        ],
+      ),
+    );
+  }
+
+  void _abrirModoLeituraCliente(DadosCliente c) {
+    showDialog(
+      context: context,
+      builder: (ctxLeitura) => AlertDialog(
+        backgroundColor: corCardFundo,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: corCianoEletrico, width: 1.4),
+        ),
+        titlePadding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
+        contentPadding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        title: Row(
+          children: [
+            const CircleAvatar(
+              radius: 18,
+              backgroundColor: Color(0xFF0F354A),
+              child: Icon(Icons.apartment, color: corCianoEletrico, size: 19),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('FICHA DO CLIENTE • MODO LEITURA', style: TextStyle(color: corCianoSuave, fontSize: 10, fontWeight: FontWeight.bold)),
+                  Text(c.nome, style: const TextStyle(color: corTextoClaro, fontSize: 15, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close, color: Colors.grey, size: 20),
+              tooltip: 'Fechar',
+              onPressed: () => Navigator.pop(ctxLeitura),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _linhaDetalheLeitura('📄 CPF / CNPJ', c.documento),
+                _linhaDetalheLeitura(
+                  '👔 Responsável / Síndico',
+                  c.responsavel.trim().isNotEmpty
+                      ? (c.telefone.trim().isNotEmpty ? '${c.responsavel} • ${c.telefone}' : c.responsavel)
+                      : c.telefone,
+                  corValor: corCianoSuave,
+                  acaoDireita: c.telefone.trim().isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.chat, color: Colors.greenAccent, size: 20),
+                          tooltip: 'Chamar Síndico no WhatsApp',
+                          onPressed: () => _abrirWhatsCliente(c.telefone, c.responsavel.isNotEmpty ? c.responsavel : c.nome),
+                        )
+                      : null,
+                ),
+                _linhaDetalheLeitura(
+                  '🔑 Zelador',
+                  c.zelador.trim().isNotEmpty
+                      ? (c.zeladorWhatsapp.trim().isNotEmpty ? '${c.zelador} • ${c.zeladorWhatsapp}' : c.zelador)
+                      : c.zeladorWhatsapp,
+                  corValor: Colors.amberAccent,
+                  acaoDireita: c.zeladorWhatsapp.trim().isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.chat, color: Colors.greenAccent, size: 20),
+                          tooltip: 'Chamar Zelador no WhatsApp',
+                          onPressed: () => _abrirWhatsCliente(c.zeladorWhatsapp, c.zelador.isNotEmpty ? c.zelador : 'Zelador'),
+                        )
+                      : null,
+                ),
+                _linhaDetalheLeitura('🏢 Administradora', c.administradora, corValor: Colors.lightBlueAccent),
+                _linhaDetalheLeitura('✉️ E-mail', c.email),
+                _linhaDetalheLeitura('📍 Endereço Completo', c.enderecoCompleto),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: corCianoEletrico,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.edit, size: 17),
+                        label: const Text('Editar Dados', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                        onPressed: () {
+                          Navigator.pop(ctxLeitura);
+                          _modalCliente(c);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: const Color(0x1FFF5252),
+                          foregroundColor: Colors.redAccent,
+                          side: const BorderSide(color: Colors.redAccent, width: 1.2),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                        label: const Text('Excluir Cliente', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                        onPressed: () {
+                          Navigator.pop(ctxLeitura);
+                          _excluirCliente(c);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _modalCliente([DadosCliente? ed]) {
@@ -77,12 +257,15 @@ class _TelaClientesState extends State<TelaClientes> {
     final n = TextEditingController(text: ed?.nome ?? '');
     final r = TextEditingController(text: ed?.responsavel ?? '');
     final f = TextEditingController(text: ed?.telefone ?? '');
+    final z = TextEditingController(text: ed?.zelador ?? '');
+    final zw = TextEditingController(text: ed?.zeladorWhatsapp ?? '');
+    final adm = TextEditingController(text: ed?.administradora ?? '');
     final d = TextEditingController(text: ed?.documento ?? '');
     final m = TextEditingController(text: ed?.email ?? '');
     final e = TextEditingController(text: ed?.endereco ?? '');
     final b = TextEditingController(text: ed?.bairro ?? '');
     final c = TextEditingController(text: ed?.cidade ?? '');
-    final comp = TextEditingController(text: ed?.complemento ?? '');
+    final comp = TextEditingController(text: ed?.complementoLimpo ?? '');
     bool salvandoInterno = false;
 
     showDialog(
@@ -105,19 +288,33 @@ class _TelaClientesState extends State<TelaClientes> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(controller: n, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nome do Cliente / Empresa *', isDense: true)),
-                  const SizedBox(height: 8),
-                  TextField(controller: r, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Responsável / Síndico', isDense: true)),
+                  TextField(controller: n, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nome do Cliente / Condomínio *', isDense: true)),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Expanded(child: TextField(controller: f, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'WhatsApp / Telefone', isDense: true))),
+                      Expanded(child: TextField(controller: r, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Responsável / Síndico', isDense: true))),
                       const SizedBox(width: 8),
-                      Expanded(child: TextField(controller: d, decoration: const InputDecoration(labelText: 'CPF ou CNPJ', isDense: true))),
+                      Expanded(child: TextField(controller: f, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'WhatsApp Síndico', isDense: true))),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  TextField(controller: m, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'E-mail', isDense: true)),
+                  Row(
+                    children: [
+                      Expanded(child: TextField(controller: z, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nome do Zelador', isDense: true))),
+                      const SizedBox(width: 8),
+                      Expanded(child: TextField(controller: zw, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'WhatsApp do Zelador', isDense: true))),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(controller: adm, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Administradora', isDense: true)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(child: TextField(controller: d, decoration: const InputDecoration(labelText: 'CPF ou CNPJ', isDense: true))),
+                      const SizedBox(width: 8),
+                      Expanded(child: TextField(controller: m, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'E-mail', isDense: true))),
+                    ],
+                  ),
                   const SizedBox(height: 8),
                   TextField(controller: e, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Rua e Número', isDense: true)),
                   const SizedBox(height: 8),
@@ -153,6 +350,9 @@ class _TelaClientesState extends State<TelaClientes> {
                         nome: nomeLimpo,
                         responsavel: r.text.trim(),
                         telefone: f.text.trim(),
+                        zelador: z.text.trim(),
+                        zeladorWhatsapp: zw.text.trim(),
+                        administradora: adm.text.trim(),
                         documento: d.text.trim(),
                         email: m.text.trim(),
                         endereco: e.text.trim(),
@@ -163,7 +363,8 @@ class _TelaClientesState extends State<TelaClientes> {
 
                       final locais = await CacheOffline.carregarClientesLocal();
                       locais.removeWhere((item) => (item.id != null && item.id == idFinal) || item.nome.trim().toLowerCase() == nomeLimpo.toLowerCase());
-                      locais.insert(0, clienteAtualizado);
+                      locais.add(clienteAtualizado);
+                      _ordenarAlfabeticamente(locais);
                       await CacheOffline.salvarClientesLocal(locais);
                       if (mounted) setState(() => _lista = List.from(locais));
 
@@ -173,16 +374,16 @@ class _TelaClientesState extends State<TelaClientes> {
                           'responsavel': clienteAtualizado.responsavel,
                           'telefone': clienteAtualizado.telefone,
                           'cpf_cnpj': clienteAtualizado.documento,
-                                                    'email': clienteAtualizado.email,
+                          'email': clienteAtualizado.email,
                           'endereco': clienteAtualizado.endereco,
                           'bairro': clienteAtualizado.bairro,
                           'cidade': clienteAtualizado.cidade,
-                          'complemento': clienteAtualizado.complemento,
+                          'complemento': clienteAtualizado.complementoComExtras,
                         };
                         if (isEd && ed.id != null) {
-                          await supabase.from('clientes').update(payload).eq('id', ed.id!).timeout(const Duration(seconds: 5));
+                          await supabase.from('clientes').update(payload).eq('id', ed.id!).timeout(const Duration(seconds: 15));
                         } else {
-                          final res = await supabase.from('clientes').insert(payload).select().maybeSingle().timeout(const Duration(seconds: 5));
+                          final res = await supabase.from('clientes').insert(payload).select().maybeSingle().timeout(const Duration(seconds: 15));
                           if (res != null && res['id'] != null) {
                             clienteAtualizado.id = res['id'].toString();
                             await CacheOffline.salvarClientesLocal(locais);
@@ -211,14 +412,21 @@ class _TelaClientesState extends State<TelaClientes> {
       builder: (ctx) => AlertDialog(
         backgroundColor: corCardFundo,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Colors.redAccent)),
-        title: const Text('Excluir Cliente?', style: TextStyle(color: Colors.redAccent, fontSize: 16)),
-        content: Text('Deseja realmente remover o cliente "${c.nome}"?'),
+        title: const Row(
+          children: [
+            Icon(Icons.delete_forever_rounded, color: Colors.redAccent, size: 22),
+            SizedBox(width: 8),
+            Text('Excluir Cliente?', style: TextStyle(color: Colors.redAccent, fontSize: 16, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: Text('Deseja realmente remover o cliente ${c.nome} do sistema?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar', style: TextStyle(color: Colors.grey))),
-          ElevatedButton(
+          ElevatedButton.icon(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            icon: const Icon(Icons.delete_outline_rounded, size: 16),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sim, Excluir'),
+            label: const Text('Sim, Excluir'),
           ),
         ],
       ),
@@ -227,11 +435,12 @@ class _TelaClientesState extends State<TelaClientes> {
     if (conf == true) {
       final locais = await CacheOffline.carregarClientesLocal();
       locais.removeWhere((item) => (c.id != null && item.id == c.id) || item.nome.trim().toLowerCase() == c.nome.trim().toLowerCase());
+      _ordenarAlfabeticamente(locais);
       await CacheOffline.salvarClientesLocal(locais);
       if (mounted) setState(() => _lista = List.from(locais));
       if (c.id != null) {
         try {
-          await supabase.from('clientes').delete().eq('id', c.id!).timeout(const Duration(seconds: 4));
+          await supabase.from('clientes').delete().eq('id', c.id!).timeout(const Duration(seconds: 15));
         } catch (_) {}
       }
       if (mounted) {
@@ -245,8 +454,13 @@ class _TelaClientesState extends State<TelaClientes> {
     final filtrados = _lista.where((c) {
       if (_filtro.isEmpty) return true;
       final f = _filtro.toLowerCase();
-      return c.nome.toLowerCase().contains(f) || c.telefone.contains(f) || c.responsavel.toLowerCase().contains(f);
+      return c.nome.toLowerCase().contains(f) ||
+          c.telefone.contains(f) ||
+          c.responsavel.toLowerCase().contains(f) ||
+          c.zelador.toLowerCase().contains(f) ||
+          c.administradora.toLowerCase().contains(f);
     }).toList();
+    _ordenarAlfabeticamente(filtrados);
 
     return Scaffold(
       body: Column(
@@ -260,7 +474,7 @@ class _TelaClientesState extends State<TelaClientes> {
                   child: TextField(
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search, color: corCianoEletrico, size: 18),
-                      hintText: 'Buscar por nome, fone, responsável...',
+                      hintText: 'Buscar por nome, síndico, zelador ou administradora...',
                       isDense: true,
                     ),
                     onChanged: (v) => setState(() => _filtro = v),
@@ -285,33 +499,37 @@ class _TelaClientesState extends State<TelaClientes> {
                     itemCount: filtrados.length,
                     itemBuilder: (_, i) {
                       final c = filtrados[i];
+                      final resumoSecundario = [
+                        if (c.responsavel.trim().isNotEmpty) '👔 ${c.responsavel.trim()}',
+                        if (c.administradora.trim().isNotEmpty) '🏢 ${c.administradora.trim()}',
+                        if (c.cidade.trim().isNotEmpty) '📍 ${c.cidade.trim()}',
+                      ].join('  •  ');
+
                       return Card(
                         margin: const EdgeInsets.only(bottom: 6),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: const BorderSide(color: Color(0x3300D4FF)),
+                        ),
                         child: ListTile(
                           dense: true,
-                          leading: const CircleAvatar(radius: 16, backgroundColor: Color(0xFF0F354A), child: Icon(Icons.person, color: corCianoEletrico, size: 16)),
-                          title: Text(c.nome, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: corTextoClaro)),
-                                                    subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: 2),
-                              Text(
-                                "📄 CPF/CNPJ: ${c.documento.trim().isNotEmpty ? c.documento.trim() : 'Não informado'}",
-                                style: const TextStyle(color: corTextoClaro, fontSize: 11, fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 2),
-                              Text("📞 ${c.telefone.isNotEmpty ? c.telefone : 'Sem telefone'}", style: const TextStyle(color: corCianoSuave, fontSize: 10.5)),
-                              if (c.enderecoCompleto.isNotEmpty)
-                                Text("📍 ${c.enderecoCompleto}", style: const TextStyle(color: Colors.grey, fontSize: 10.5)),
-                            ],
+                          onTap: () => _abrirModoLeituraCliente(c),
+                          leading: const CircleAvatar(
+                            radius: 16,
+                            backgroundColor: Color(0xFF0F354A),
+                            child: Icon(Icons.person, color: corCianoEletrico, size: 16),
                           ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.edit, color: corCianoEletrico, size: 16), onPressed: () => _modalCliente(c)),
-                              IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.delete, color: Colors.redAccent, size: 16), onPressed: () => _excluirCliente(c)),
-                            ],
+                          title: Text(
+                            c.nome,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: corTextoClaro),
                           ),
+                          subtitle: Text(
+                            resumoSecundario.isNotEmpty ? resumoSecundario : 'Toque para abrir a ficha completa do cliente',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: corCianoSuave, fontSize: 11),
+                          ),
+                          trailing: const Icon(Icons.chevron_right, color: corCianoEletrico, size: 20),
                         ),
                       );
                     },
@@ -322,7 +540,6 @@ class _TelaClientesState extends State<TelaClientes> {
     );
   }
 }
-
 class TelaNotas extends StatefulWidget {
   final String? usuarioKey;
   final String? nomeUsuario;
